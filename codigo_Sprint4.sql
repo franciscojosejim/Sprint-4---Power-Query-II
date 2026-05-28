@@ -118,16 +118,28 @@ ORDER BY fecha DESC;
 
 -- Nivel 2 -ej 4
 
-WITH transas_clientes AS (
+WITH tercera_compra AS (
 
 SELECT
-  t.*, c.user_id,
-  ROW_NUMBER() OVER (PARTITION BY c.user_id ORDER BY timestamp) AS num_compra
+  
+  t.timestamp,
+  t.amount,
+  c.user_id,
+  ROW_NUMBER() OVER (PARTITION BY c.user_id ORDER BY t.timestamp) AS num_compra
 
 FROM `sprint3-analytics-frank.sprint3_gold.fact_transactions_optimized` AS t
 JOIN `sprint3-analytics-frank.sprint3_silver.credit_cards_clean` AS c
 ON t.card_id = c.card_id
-WHERE t.declined = "0"
+
+QUALIFY num_compra <= 3
+
+),
+
+media_user AS (
+
+SELECT t.user_id, ROUND(AVG(t.amount), 2) AS media_3compras
+FROM tercera_compra t
+GROUP BY 1
 
 )
 
@@ -136,16 +148,17 @@ SELECT
   CONCAT(u.name, " ", u.surname) AS nom_complet,
   u.email,
   DATE(t.timestamp) AS fecha_3a_compra,
-  amount AS monto_3a_compra,
-  ROUND(AVG(t.amount) OVER (PARTITION BY t.user_id) , 2) AS avg_3a_compra
+  t.amount AS importe_3a_compra,
+  m.media_3compras
 
-FROM transas_clientes t
-JOIN `sprint3-analytics-frank.sprint3_silver.users_combined` AS u
+FROM tercera_compra t
+JOIN media_user m
+ON t.user_id = m.user_id
+
+JOIN `sprint3-analytics-frank.sprint3_silver.users_combined` u
 ON t.user_id = u.user_id
-WHERE t.num_compra <= 3
 
-QUALIFY t.num_compra = 3 AND COUNT(*) OVER (PARTITION BY t.user_id) >= 3
-ORDER BY avg_3a_compra DESC;
+ORDER BY timestamp DESC;
 
 
 -- NV3 - ej 1
